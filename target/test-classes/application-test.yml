@@ -1,0 +1,16 @@
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: create
+    defer-datasource-initialization: true
+    open-in-view: false
+  sql:
+    init:
+      mode: always
+
+filmoteca:
+  usuarios:
+    password: cine123
+  jwt:
+    secret: clave-ficticia-solo-para-tests-de-filmoteca-2026
+    expiration-minutes: 15

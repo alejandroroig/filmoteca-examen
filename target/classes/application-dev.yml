@@ -1,0 +1,20 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:55432/filmoteca
+    username: filmoteca
+    password: filmoteca
+  jpa:
+    hibernate:
+      ddl-auto: update
+    defer-datasource-initialization: true
+    open-in-view: false
+  sql:
+    init:
+      mode: always
+
+filmoteca:
+  usuarios:
+    password: cine123
+  jwt:
+    secret: clave-ficticia-solo-para-desarrollo-de-filmoteca-2026
+    expiration-minutes: 60
