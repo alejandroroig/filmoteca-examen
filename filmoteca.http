@@ -1,32 +1,102 @@
 @base = http://localhost:8080
+@peliculaId = 1
+@otraPeliculaId = 2
+@idInexistente = 999999
 
-### Catálogo inicial
-GET {{base}}/api/v1/peliculas?titulo=luna
+### Punto de partida · Catálogo inicial: 5 películas en content, 16 en total y 4 páginas
+GET {{base}}/api/v1/peliculas?size=5
 
-### Apartado 2. Proyecciones de la película 1
-GET {{base}}/api/v1/peliculas/1/proyecciones
+### Punto de partida · Búsqueda por título: 3 coincidencias
+GET {{base}}/api/v1/peliculas?titulo=LUNA
 
-### Login. Cambia leo por ana para probar con el lector.
+### Login de Ana · LECTOR
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{"username":"ana","password":"cine123"}
+
+> {% client.global.set("jwtAna", response.body.accessToken); %}
+
+### Login de Leo · PROGRAMADOR
 POST {{base}}/api/v1/auth/login
 Content-Type: application/json
 
 {"username":"leo","password":"cine123"}
 
-> {% client.global.set("jwt", response.body.accessToken); %}
+> {% client.global.set("jwtLeo", response.body.accessToken); %}
 
-### Perfil asociado al último login
+### Punto de partida · Consultar el perfil de Ana
 GET {{base}}/api/v1/auth/me
-Authorization: Bearer {{jwt}}
+Authorization: Bearer {{jwtAna}}
 
-### Apartado 1
-GET {{base}}/api/v1/peliculas?titulo=luna&duracionMax=90
+### Ejercicio 1 · Duración máxima inclusiva: 8 películas
+GET {{base}}/api/v1/peliculas?duracionMax=90
 
-### Apartados 2–4
-POST {{base}}/api/v1/peliculas/1/proyecciones
+### Ejercicio 1 · Primera página: Luna de invierno (89 min), 2 coincidencias en total
+GET {{base}}/api/v1/peliculas?titulo=LUNA&duracionMax=90&page=0&size=1&sort=duracion,asc
+
+### Ejercicio 1 · Segunda página: Luna roja (90 min)
+GET {{base}}/api/v1/peliculas?titulo=LUNA&duracionMax=90&page=1&size=1&sort=duracion,asc
+
+### Ejercicio 2 · Leo crea la primera proyección: 201
+POST {{base}}/api/v1/peliculas/{{peliculaId}}/proyecciones
+Authorization: Bearer {{jwtLeo}}
 Content-Type: application/json
-Authorization: Bearer {{jwt}}
 
 {"sala":"Azul","plazas":24}
 
-### Apartado 3. Accesibilidad de Luna roja
+### Ejercicio 2 · Leo crea otra proyección de la misma película: 201
+POST {{base}}/api/v1/peliculas/{{peliculaId}}/proyecciones
+Authorization: Bearer {{jwtLeo}}
+Content-Type: application/json
+
+{"sala":"Verde","plazas":12}
+
+### Ejercicio 2 · Consulta pública: deben aparecer las dos proyecciones creadas
+GET {{base}}/api/v1/peliculas/{{peliculaId}}/proyecciones
+
+### Ejercicio 2 · Otra película existente sin proyecciones: 200 y []
+GET {{base}}/api/v1/peliculas/{{otraPeliculaId}}/proyecciones
+
+### Ejercicio 2 · Ana intenta crear una proyección: 403
+POST {{base}}/api/v1/peliculas/{{peliculaId}}/proyecciones
+Authorization: Bearer {{jwtAna}}
+Content-Type: application/json
+
+{"sala":"Azul","plazas":24}
+
+### Ejercicio 2 · Alta sin token: 401
+POST {{base}}/api/v1/peliculas/{{peliculaId}}/proyecciones
+Content-Type: application/json
+
+{"sala":"Azul","plazas":24}
+
+### Ejercicio 2 · Sala en blanco: 400. Repite con sala vacía y omitiendo sala
+POST {{base}}/api/v1/peliculas/{{peliculaId}}/proyecciones
+Authorization: Bearer {{jwtLeo}}
+Content-Type: application/json
+
+{"sala":"   ","plazas":24}
+
+### Ejercicio 2 · Cero plazas: 400. Repite con -1, con null y omitiendo plazas
+POST {{base}}/api/v1/peliculas/{{peliculaId}}/proyecciones
+Authorization: Bearer {{jwtLeo}}
+Content-Type: application/json
+
+{"sala":"Azul","plazas":0}
+
+### Ejercicio 2 · Alta válida para una película inexistente: 404
+POST {{base}}/api/v1/peliculas/{{idInexistente}}/proyecciones
+Authorization: Bearer {{jwtLeo}}
+Content-Type: application/json
+
+{"sala":"Azul","plazas":24}
+
+### Ejercicio 2 · Consulta pública de una película inexistente: 404
+GET {{base}}/api/v1/peliculas/{{idInexistente}}/proyecciones
+
+### Ejercicio 2 · Tras las peticiones rechazadas, la lista debe seguir igual
+GET {{base}}/api/v1/peliculas/{{peliculaId}}/proyecciones
+
+### Ejercicio 3 · Luna roja: accesibilidad debe contener subtitulos=true y audiodescripcion=false
 GET {{base}}/api/v1/peliculas?titulo=Luna%20roja
