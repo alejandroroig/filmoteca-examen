@@ -1,8 +1,12 @@
 package es.fp.filmoteca.catalogo;
 
 import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
 
 @Entity
+@Getter
+@Setter
 public class Pelicula {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -13,10 +17,4 @@ public class Pelicula {
 
     @Column(nullable = false)
     private int duracion;
-
-    public Long getId() { return id; }
-    public String getTitulo() { return titulo; }
-    public void setTitulo(String titulo) { this.titulo = titulo; }
-    public int getDuracion() { return duracion; }
-    public void setDuracion(int duracion) { this.duracion = duracion; }
 }

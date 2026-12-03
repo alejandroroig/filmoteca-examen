@@ -1,104 +1,71 @@
 # Filmoteca · Práctico de AD y PSP
 
-Lee `ENUNCIADO.md` para conocer los ejercicios y los requisitos de entrega. Ejecuta los comandos de esta guía desde la carpeta que contiene `pom.xml`. Para trabajar necesitas un JDK, Docker con Compose y el motor de Docker en marcha.
+Ejecuta los comandos desde la carpeta que contiene `pom.xml`.
 
-## 1. Comprueba qué JDK utiliza Maven
+## Antes del examen · Con conexión
 
-Abre el proyecto Maven en IntelliJ con JDK 21. Para los comandos de terminal, comprueba la línea `Java version` de la salida del wrapper. La compilación del proyecto se ha probado con JDK 21.0.12 y 25.0.2. La opción `release 21` del compilador indica la versión objetivo.
+1. Descarga Filmoteca desde <https://github.com/alejandroroig/filmoteca-examen> y tu copia de GameVault. Abre el `pom.xml` de Filmoteca como proyecto Maven en IntelliJ. En **Project Structure → Project → SDK**, selecciona **Microsoft OpenJDK 21**. Para instalarlo desde IntelliJ, pulsa **Download JDK**, elige **21** en *Version* y **Microsoft OpenJDK** en *Vendor*. Anota la ruta de instalación.
+2. Configura también el JDK de la terminal. Maven utiliza `JAVA_HOME` para localizar el JDK y Bash busca comandos como `java` y `javac` en los directorios de `PATH`. Al colocar el directorio `bin` del JDK al principio, la terminal encuentra primero Java 21.
 
-| Comprobación | Windows (PowerShell) | Linux (Bash) |
-|---|---|---|
-| JDK que utiliza Maven | `.\mvnw.cmd -version` | `sh mvnw -version` |
-| Versión del motor Docker | `docker info --format '{{.ServerVersion}}'` | `docker info --format '{{.ServerVersion}}'` |
-
-### Cambiar JAVA_HOME solo en la terminal actual
-
-Si Maven ya utiliza el JDK previsto, pasa al apartado 2. Si necesitas cambiarlo, selecciona la carpeta del JDK que contiene `bin`. El cambio se aplica a esa terminal y a los procesos que arranques desde ella. Al cerrarla recuperarás la configuración habitual.
-
-**Windows · PowerShell**
-
-Lista los JDK instalados por IntelliJ y ajusta el nombre del ejemplo al que aparezca en tu equipo. Si el JDK está instalado en otra ubicación, usa su ruta completa.
-
-```powershell
-Get-ChildItem "$env:USERPROFILE\.jdks" -Directory
-$env:JAVA_HOME = "$env:USERPROFILE\.jdks\ms-21.0.12"
-$env:Path = "$env:JAVA_HOME\bin;$env:Path"
-.\mvnw.cmd -version
-```
-
-**Linux · Bash**
-
-Localiza el ejecutable del compilador. Elige una de las rutas mostradas y sustituye la de la segunda línea si es diferente en tu equipo.
+Ejecuta estas dos líneas **una sola vez**. Si IntelliJ ha instalado el JDK en otra carpeta, adapta la ruta de la primera línea.
 
 ```bash
-find -L /usr/lib/jvm "$HOME/.jdks" -path '*/bin/javac' -type f 2>/dev/null
-export JAVA_HOME="/usr/lib/jvm/java-21-openjdk-amd64"
-export PATH="$JAVA_HOME/bin:$PATH"
+echo 'export JAVA_HOME="$HOME/.jdks/ms-21.0.13.1"' >> ~/.bashrc
+echo 'export PATH="$JAVA_HOME/bin:$PATH"' >> ~/.bashrc
+```
+
+Para aplicar los cambios en la terminal que ya tienes abierta, ejecuta `source`. Después comprueba que Maven muestra **Java 21** y la ruta del JDK elegido:
+
+```bash
+source ~/.bashrc
 sh mvnw -version
 ```
 
-## 2. Compila y arranca la aplicación
-
-| Orden | Windows (PowerShell) | Linux (Bash) |
-|---|---|---|
-| 1. Compilar la aplicación y las pruebas | `.\mvnw.cmd clean test-compile` | `sh mvnw clean test-compile` |
-| 2. Iniciar PostgreSQL | `docker compose up -d --wait` | `docker compose up -d --wait` |
-| 3. Comprobar el servicio | `docker compose ps` | `docker compose ps` |
-| 4. Arrancar Spring con el perfil de desarrollo | `.\mvnw.cmd "-Dspring-boot.run.profiles=dev" spring-boot:run` | `sh mvnw -Dspring-boot.run.profiles=dev spring-boot:run` |
-
-La compilación debe terminar con `BUILD SUCCESS`. El servicio `db` debe aparecer como `healthy`, con PostgreSQL disponible en `localhost:55432`. Espera a que Spring muestre `Started FilmotecaApplication`. También puedes ejecutar `FilmotecaApplication` desde IntelliJ con el perfil activo `dev`.
-
-## 3. Comprueba la API
-
-Deja Spring en ejecución y abre una **segunda terminal**. También puedes hacer las peticiones desde `filmoteca.http` en IntelliJ. Las cuentas del ejercicio son `ana` (LECTOR) y `leo` (PROGRAMADOR). Ambas usan la contraseña `cine123`.
-
-**Windows · PowerShell**
-
-```powershell
-$base = 'http://localhost:8080/api/v1'
-$catalogo = Invoke-RestMethod "$base/peliculas?titulo=LUNA"
-$catalogo.totalElements
-$catalogo.content | Format-Table id, titulo, duracion
-
-function Get-TokenFilmoteca($usuario) {
-    $body = @{ username = $usuario; password = 'cine123' } | ConvertTo-Json
-    (Invoke-RestMethod -Method Post -Uri "$base/auth/login" `
-        -ContentType 'application/json' -Body $body).accessToken
-}
-
-$ana = Get-TokenFilmoteca 'ana'
-$leo = Get-TokenFilmoteca 'leo'
-Invoke-RestMethod "$base/auth/me" -Headers @{ Authorization = "Bearer $ana" }
-Invoke-RestMethod "$base/auth/me" -Headers @{ Authorization = "Bearer $leo" }
-curl.exe -s -o NUL -w '%{http_code}\n' "$base/auth/me"
-```
-
-**Linux · Bash** (con curl y Python 3)
+3. Ejecuta las dos pruebas iniciales y arranca la aplicación. Esta primera ejecución prepara las dependencias de Maven y las imágenes de Docker para trabajar sin conexión.
 
 ```bash
-base='http://localhost:8080/api/v1'
-curl -fsS "$base/peliculas?titulo=LUNA" | python3 -m json.tool
-
-token_filmoteca() {
-    curl -fsS -X POST "$base/auth/login" \
-        -H 'Content-Type: application/json' \
-        -d "{\"username\":\"$1\",\"password\":\"cine123\"}" |
-        python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])'
-}
-
-ana=$(token_filmoteca ana)
-leo=$(token_filmoteca leo)
-curl -fsS "$base/auth/me" -H "Authorization: Bearer $ana" | python3 -m json.tool
-curl -fsS "$base/auth/me" -H "Authorization: Bearer $leo" | python3 -m json.tool
-curl -s -o /dev/null -w '%{http_code}\n' "$base/auth/me"
+sh mvnw clean test
+docker compose up -d --wait
+sh mvnw -Dspring-boot.run.profiles=dev spring-boot:run
 ```
 
-| Petición | Resultado esperado con los datos iniciales |
+4. Cuando aparezca `Started FilmotecaApplication`, abre `filmoteca.http` y pulsa ▶ junto a **Punto de partida · Catálogo inicial**. Debes obtener 5 películas en `content`, 16 en `totalElements` y 4 en `totalPages`. Detén Spring con **Ctrl+C**.
+
+## Durante el examen · Sin conexión
+
+Usa estos comandos según lo que quieras comprobar:
+
+| Acción | Comando |
 |---|---|
-| Buscar `LUNA` | Tres coincidencias: Luna de invierno (89 min), Luna roja (90 min) y Tras la luna (110 min). |
-| Consultar el perfil con token | Ana tiene el rol LECTOR y Leo tiene el rol PROGRAMADOR. |
-| Consultar el perfil sin token | HTTP 401. |
+| Compilar el proyecto y las pruebas | `sh mvnw -o test-compile` |
+| Ejecutar las pruebas desde cero | `sh mvnw -o clean test` |
+| Iniciar PostgreSQL si está parado | `docker compose up -d --wait` |
+| Arrancar Filmoteca con el perfil de desarrollo | `sh mvnw -o -Dspring-boot.run.profiles=dev spring-boot:run` |
 
-## Pruebas
+Para probar la API, deja Spring en ejecución y pulsa ▶ junto a la petición de `filmoteca.http` que quieras lanzar. Para las peticiones con token, ejecuta primero el login de **Ana** (LECTOR) o **Leo** (PROGRAMADOR). Los dos usan `cine123`. Si caduca el token, repite el login.
 
-Desde la carpeta del pom, con Docker en marcha, ejecuta `.\mvnw.cmd test` en PowerShell o `sh mvnw test` en Linux. Testcontainers prepara PostgreSQL automáticamente. Para el ensayo sin red, ejecuta la suite una vez con conexión y después repite con la opción Maven -o.
+Los bloques **Punto de partida** permiten comprobar el proyecto inicial. Los bloques **Ejercicio 1, 2 y 3** indican los resultados esperados a medida que completes el práctico.
+
+## Ejercicio 3 · Actualizar la fichaTecnica de El faro
+
+Cuando hayas mapeado el campo `fichaTecnica` de `Pelicula` como columna `jsonb`, copia esta sentencia **al final de `src/main/resources/data.sql`**, después de la carga de las películas:
+
+```sql
+UPDATE pelicula
+SET ficha_tecnica = '{"idiomaOriginal": "es", "color": false}'::jsonb
+WHERE titulo = 'El faro';
+```
+
+Durante la preparación del puesto ya se creó la fila de *El faro*. El `UPDATE` guarda las opciones en esa misma fila. Si Filmoteca está en ejecución, detenla con **Ctrl+C** y vuelve a arrancarla en modo offline:
+
+```bash
+sh mvnw -o -Dspring-boot.run.profiles=dev spring-boot:run
+```
+
+Al arrancar con el perfil `dev`, Hibernate actualiza la tabla según el mapeo y después Spring ejecuta `data.sql`. Una vez adaptado el DTO de respuesta, abre `filmoteca.http` y ejecuta la petición del **ejercicio 3**. En la película devuelta, comprueba que `fichaTecnica` es un objeto con la cadena `idiomaOriginal: "es"` y el booleano `color: false`.
+
+## Entrega
+
+Comprime la carpeta del proyecto Filmoteca en un fichero llamado **nombreapellido.zip**. Sustituye `nombreapellido` por tu nombre y apellido (por ejemplo, `anagarcia.zip`). Incluye el código, las pruebas y los ficheros del proyecto, también la carpeta oculta `.mvn/`. Puedes excluir las carpetas `target/`, `.idea/` y `.git/`.
+
+Sube el ZIP a la **tarea correspondiente de Aules del módulo de Acceso a Datos**.

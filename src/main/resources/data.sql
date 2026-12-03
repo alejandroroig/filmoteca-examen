@@ -17,3 +17,9 @@ SELECT v.titulo, v.duracion FROM (VALUES
     ('El jardín', 88),
     ('Viento de otoño', 100)) AS v(titulo, duracion)
 WHERE NOT EXISTS (SELECT 1 FROM pelicula p WHERE p.titulo = v.titulo);
+
+-- Ejercicio 3. Cuando hayas mapeado fichaTecnica en Pelicula,
+-- descomenta las tres líneas siguientes y reinicia con el perfil dev.
+-- UPDATE pelicula
+-- SET ficha_tecnica = '{"idiomaOriginal":"es","color":false}'::jsonb
+-- WHERE titulo = 'El faro';

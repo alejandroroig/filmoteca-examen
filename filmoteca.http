@@ -3,11 +3,34 @@
 @otraPeliculaId = 2
 @idInexistente = 999999
 
-### Punto de partida · Catálogo inicial: 5 películas en content, 16 en total y 4 páginas
+# ============================================================
+# PUNTO DE PARTIDA · Debe funcionar antes de empezar el examen
+# ============================================================
+
+### Catálogo inicial · 5 películas en la página, 16 en total y 4 páginas
 GET {{base}}/api/v1/peliculas?size=5
 
-### Punto de partida · Búsqueda por título: 3 coincidencias
+> {%
+    client.test("El catálogo inicial está cargado y paginado", function () {
+        client.assert(response.status === 200, "Se esperaba 200");
+        client.assert(response.body.content.length === 5, "Se esperaban 5 películas en la página");
+        client.assert(response.body.totalElements === 16, "Se esperaban 16 películas en total");
+        client.assert(response.body.totalPages === 4, "Se esperaban 4 páginas");
+    });
+%}
+
+### Búsqueda por título · LUNA encuentra 3 películas
 GET {{base}}/api/v1/peliculas?titulo=LUNA
+
+> {%
+    client.test("La búsqueda encuentra los tres títulos que contienen luna", function () {
+        client.assert(response.status === 200, "Se esperaba 200");
+        client.assert(response.body.totalElements === 3, "Se esperaban 3 coincidencias");
+        client.assert(response.body.content.length === 3, "Se esperaban 3 películas en la respuesta");
+        client.assert(response.body.content.every(p => p.titulo.toLowerCase().includes("luna")),
+            "Todos los títulos deben contener luna");
+    });
+%}
 
 ### Login de Ana · LECTOR
 POST {{base}}/api/v1/auth/login
@@ -15,7 +38,14 @@ Content-Type: application/json
 
 {"username":"ana","password":"cine123"}
 
-> {% client.global.set("jwtAna", response.body.accessToken); %}
+> {%
+    client.test("Ana obtiene un token", function () {
+        client.assert(response.status === 200, "Se esperaba 200");
+        client.assert(typeof response.body.accessToken === "string" && response.body.accessToken.length > 0,
+            "Falta el token de Ana");
+        client.global.set("jwtAna", response.body.accessToken);
+    });
+%}
 
 ### Login de Leo · PROGRAMADOR
 POST {{base}}/api/v1/auth/login
@@ -23,80 +53,364 @@ Content-Type: application/json
 
 {"username":"leo","password":"cine123"}
 
-> {% client.global.set("jwtLeo", response.body.accessToken); %}
+> {%
+    client.test("Leo obtiene un token", function () {
+        client.assert(response.status === 200, "Se esperaba 200");
+        client.assert(typeof response.body.accessToken === "string" && response.body.accessToken.length > 0,
+            "Falta el token de Leo");
+        client.global.set("jwtLeo", response.body.accessToken);
+    });
+%}
 
-### Punto de partida · Consultar el perfil de Ana
+### Perfil · El token de Ana identifica a Ana
 GET {{base}}/api/v1/auth/me
 Authorization: Bearer {{jwtAna}}
 
-### Ejercicio 1 · Duración máxima inclusiva: 8 películas
-GET {{base}}/api/v1/peliculas?duracionMax=90
+> {%
+    client.test("El perfil corresponde a Ana", function () {
+        client.assert(response.status === 200, "Se esperaba 200");
+        client.assert(response.body.username === "ana", "Se esperaba el usuario ana");
+    });
+%}
 
-### Ejercicio 1 · Primera página: Luna de invierno (89 min), 2 coincidencias en total
-GET {{base}}/api/v1/peliculas?titulo=LUNA&duracionMax=90&page=0&size=1&sort=duracion,asc
 
-### Ejercicio 1 · Segunda página: Luna roja (90 min)
-GET {{base}}/api/v1/peliculas?titulo=LUNA&duracionMax=90&page=1&size=1&sort=duracion,asc
+# ============================================================
+# EJERCICIO 1 · Selección de películas por duración mínima
+# ============================================================
 
-### Ejercicio 2 · Leo crea la primera proyección: 201
-POST {{base}}/api/v1/peliculas/{{peliculaId}}/proyecciones
-Authorization: Bearer {{jwtLeo}}
-Content-Type: application/json
+### Filtro sin título · 10 películas duran al menos 90 minutos
+GET {{base}}/api/v1/peliculas?duracionMin=90
 
-{"sala":"Azul","plazas":24}
+> {%
+    client.test("El filtro de duración funciona por sí solo", function () {
+        client.assert(response.status === 200, "Se esperaba 200");
+        client.assert(response.body.totalElements === 10,
+            "Se esperaban 10 películas y se obtuvieron " + response.body.totalElements);
+        client.assert(response.body.content.every(p => p.duracion >= 90),
+            "Ha aparecido una película de menos de 90 minutos");
+    });
+%}
 
-### Ejercicio 2 · Leo crea otra proyección de la misma película: 201
-POST {{base}}/api/v1/peliculas/{{peliculaId}}/proyecciones
-Authorization: Bearer {{jwtLeo}}
-Content-Type: application/json
+### Filtros combinados · Página 0: Tras la luna, 110 minutos
+GET {{base}}/api/v1/peliculas?titulo=LUNA&duracionMin=90&page=0&size=1&sort=duracion,desc
 
-{"sala":"Verde","plazas":12}
+> {%
+    client.test("La primera página contiene únicamente Tras la luna", function () {
+        client.assert(response.status === 200, "Se esperaba 200");
+        client.assert(response.body.totalElements === 2, "Se esperaban 2 coincidencias en total");
+        client.assert(response.body.content.length === 1, "La página debe contener un elemento");
+        const pelicula = response.body.content[0];
+        client.assert(pelicula.titulo === "Tras la luna" && pelicula.duracion === 110,
+            "Se esperaba Tras la luna (110 minutos)");
+    });
+%}
 
-### Ejercicio 2 · Consulta pública: deben aparecer las dos proyecciones creadas
-GET {{base}}/api/v1/peliculas/{{peliculaId}}/proyecciones
+### Filtros combinados · Página 1: Luna roja entra con exactamente 90 minutos
+GET {{base}}/api/v1/peliculas?titulo=LUNA&duracionMin=90&page=1&size=1&sort=duracion,desc
 
-### Ejercicio 2 · Otra película existente sin proyecciones: 200 y []
-GET {{base}}/api/v1/peliculas/{{otraPeliculaId}}/proyecciones
+> {%
+    client.test("La segunda página incluye la película que coincide con el mínimo", function () {
+        client.assert(response.status === 200, "Se esperaba 200");
+        client.assert(response.body.totalElements === 2, "Se esperaban 2 coincidencias en total");
+        client.assert(response.body.content.length === 1, "La página debe contener un elemento");
+        const pelicula = response.body.content[0];
+        client.assert(pelicula.titulo === "Luna roja" && pelicula.duracion === 90,
+            "Se esperaba Luna roja (90 minutos). Comprueba que el mínimo sea inclusivo");
+    });
+%}
 
-### Ejercicio 2 · Ana intenta crear una proyección: 403
-POST {{base}}/api/v1/peliculas/{{peliculaId}}/proyecciones
+
+# ============================================================
+# EJERCICIO 2 · Publicación y consulta de reseñas
+# Ejecuta este bloque en orden, después de los dos logins.
+# ============================================================
+
+### Alta 1 · Ana publica una reseña con la puntuación mínima válida
+POST {{base}}/api/v1/resenas
 Authorization: Bearer {{jwtAna}}
 Content-Type: application/json
 
-{"sala":"Azul","plazas":24}
+{"peliculaId":{{peliculaId}},"comentario":"Volvería a verla","puntuacion":1}
 
-### Ejercicio 2 · Alta sin token: 401
-POST {{base}}/api/v1/peliculas/{{peliculaId}}/proyecciones
+> {%
+    client.test("Ana crea la primera reseña y recibe sus datos", function () {
+        client.assert(response.status === 201, "Se esperaba 201 Created");
+        const resena = response.body;
+        client.assert(resena.id != null, "Falta el identificador generado");
+        client.assert(resena.comentario === "Volvería a verla", "El comentario no coincide");
+        client.assert(resena.puntuacion === 1, "La puntuación 1 debe admitirse");
+        client.global.set("primeraResenaId", String(resena.id));
+    });
+%}
+
+### Alta 2 · Ana publica otra reseña para la misma película con la puntuación máxima válida
+POST {{base}}/api/v1/resenas
+Authorization: Bearer {{jwtAna}}
 Content-Type: application/json
 
-{"sala":"Azul","plazas":24}
+{"peliculaId":{{peliculaId}},"comentario":"Buen reparto","puntuacion":5}
 
-### Ejercicio 2 · Sala en blanco: 400. Repite con sala vacía y omitiendo sala
-POST {{base}}/api/v1/peliculas/{{peliculaId}}/proyecciones
+> {%
+    client.test("La segunda reseña tiene un identificador propio", function () {
+        client.assert(response.status === 201, "Se esperaba 201 Created");
+        const resena = response.body;
+        client.assert(resena.id != null, "Falta el identificador generado");
+        client.assert(String(resena.id) !== client.global.get("primeraResenaId"),
+            "Las dos reseñas deben tener identificadores distintos");
+        client.assert(resena.comentario === "Buen reparto", "El comentario no coincide");
+        client.assert(resena.puntuacion === 5, "La puntuación 5 debe admitirse");
+        client.global.set("segundaResenaId", String(resena.id));
+    });
+%}
+
+### Consulta pública · La película tiene las dos reseñas recién creadas
+GET {{base}}/api/v1/peliculas/{{peliculaId}}/resenas
+
+> {%
+    client.test("Se recuperan las dos reseñas de esta ejecución sin enviar token", function () {
+        client.assert(response.status === 200, "Se esperaba 200");
+        const resenas = response.body;
+        client.assert(Array.isArray(resenas), "Se esperaba una lista JSON");
+
+        const primera = resenas.find(r => String(r.id) === client.global.get("primeraResenaId"));
+        const segunda = resenas.find(r => String(r.id) === client.global.get("segundaResenaId"));
+        client.assert(primera && primera.comentario === "Volvería a verla" && primera.puntuacion === 1,
+            "Falta la primera reseña o sus datos han cambiado");
+        client.assert(segunda && segunda.comentario === "Buen reparto" && segunda.puntuacion === 5,
+            "Falta la segunda reseña o sus datos han cambiado");
+
+        // Guardamos el estado para compararlo después de las peticiones rechazadas.
+        const estado = resenas.map(r => [String(r.id), r.comentario, r.puntuacion])
+            .sort((a, b) => a[0].localeCompare(b[0]));
+        client.global.set("resenasAntesDeRechazos", JSON.stringify(estado));
+    });
+%}
+
+### Consulta pública · Otra película existente sin reseñas devuelve 200 y []
+GET {{base}}/api/v1/peliculas/{{otraPeliculaId}}/resenas
+
+> {%
+    client.test("Las reseñas de la primera película no aparecen en la segunda", function () {
+        client.assert(response.status === 200, "Se esperaba 200");
+        client.assert(Array.isArray(response.body) && response.body.length === 0,
+            "Se esperaba una lista vacía para la segunda película");
+    });
+%}
+
+### Consulta pública · Película inexistente
+GET {{base}}/api/v1/peliculas/{{idInexistente}}/resenas
+
+> {%
+    client.test("Consultar las reseñas de una película inexistente devuelve 404", function () {
+        client.assert(response.status === 404, "Se esperaba 404 Not Found");
+    });
+%}
+
+### Permisos · Leo tiene rol PROGRAMADOR
+POST {{base}}/api/v1/resenas
 Authorization: Bearer {{jwtLeo}}
 Content-Type: application/json
 
-{"sala":"   ","plazas":24}
+{"peliculaId":{{peliculaId}},"comentario":"Buen reparto","puntuacion":4}
 
-### Ejercicio 2 · Cero plazas: 400. Repite con -1, con null y omitiendo plazas
-POST {{base}}/api/v1/peliculas/{{peliculaId}}/proyecciones
-Authorization: Bearer {{jwtLeo}}
+> {%
+    client.test("Leo no puede publicar reseñas", function () {
+        client.assert(response.status === 403, "Se esperaba 403 Forbidden");
+    });
+%}
+
+### Autenticación · Petición válida sin token
+POST {{base}}/api/v1/resenas
 Content-Type: application/json
 
-{"sala":"Azul","plazas":0}
+{"peliculaId":{{peliculaId}},"comentario":"Buen reparto","puntuacion":4}
 
-### Ejercicio 2 · Alta válida para una película inexistente: 404
-POST {{base}}/api/v1/peliculas/{{idInexistente}}/proyecciones
-Authorization: Bearer {{jwtLeo}}
+> {%
+    client.test("Publicar sin token devuelve 401", function () {
+        client.assert(response.status === 401, "Se esperaba 401 Unauthorized");
+    });
+%}
+
+### Validación · peliculaId ausente
+POST {{base}}/api/v1/resenas
+Authorization: Bearer {{jwtAna}}
 Content-Type: application/json
 
-{"sala":"Azul","plazas":24}
+{"comentario":"Buen reparto","puntuacion":4}
 
-### Ejercicio 2 · Consulta pública de una película inexistente: 404
-GET {{base}}/api/v1/peliculas/{{idInexistente}}/proyecciones
+> {%
+    client.test("Se exige peliculaId", function () {
+        client.assert(response.status === 400, "Se esperaba 400 al omitir peliculaId");
+    });
+%}
 
-### Ejercicio 2 · Tras las peticiones rechazadas, la lista debe seguir igual
-GET {{base}}/api/v1/peliculas/{{peliculaId}}/proyecciones
+### Validación · peliculaId nulo
+POST {{base}}/api/v1/resenas
+Authorization: Bearer {{jwtAna}}
+Content-Type: application/json
 
-### Ejercicio 3 · Luna roja: accesibilidad debe contener subtitulos=true y audiodescripcion=false
-GET {{base}}/api/v1/peliculas?titulo=Luna%20roja
+{"peliculaId":null,"comentario":"Buen reparto","puntuacion":4}
+
+> {%
+    client.test("Se rechaza peliculaId nulo", function () {
+        client.assert(response.status === 400, "Se esperaba 400 con peliculaId nulo");
+    });
+%}
+
+### Validación · Comentario ausente
+POST {{base}}/api/v1/resenas
+Authorization: Bearer {{jwtAna}}
+Content-Type: application/json
+
+{"peliculaId":{{peliculaId}},"puntuacion":4}
+
+> {%
+    client.test("Se exige comentario", function () {
+        client.assert(response.status === 400, "Se esperaba 400 al omitir comentario");
+    });
+%}
+
+### Validación · Comentario nulo
+POST {{base}}/api/v1/resenas
+Authorization: Bearer {{jwtAna}}
+Content-Type: application/json
+
+{"peliculaId":{{peliculaId}},"comentario":null,"puntuacion":4}
+
+> {%
+    client.test("Se rechaza un comentario nulo", function () {
+        client.assert(response.status === 400, "Se esperaba 400 con comentario nulo");
+    });
+%}
+
+### Validación · Comentario vacío
+POST {{base}}/api/v1/resenas
+Authorization: Bearer {{jwtAna}}
+Content-Type: application/json
+
+{"peliculaId":{{peliculaId}},"comentario":"","puntuacion":4}
+
+> {%
+    client.test("Se rechaza un comentario vacío", function () {
+        client.assert(response.status === 400, "Se esperaba 400 con comentario vacío");
+    });
+%}
+
+### Validación · Comentario compuesto solo por espacios
+POST {{base}}/api/v1/resenas
+Authorization: Bearer {{jwtAna}}
+Content-Type: application/json
+
+{"peliculaId":{{peliculaId}},"comentario":"   ","puntuacion":4}
+
+> {%
+    client.test("Se rechaza un comentario en blanco", function () {
+        client.assert(response.status === 400, "Se esperaba 400 con un comentario de espacios");
+    });
+%}
+
+### Validación · Puntuación ausente
+POST {{base}}/api/v1/resenas
+Authorization: Bearer {{jwtAna}}
+Content-Type: application/json
+
+{"peliculaId":{{peliculaId}},"comentario":"Buen reparto"}
+
+> {%
+    client.test("Se exige puntuación", function () {
+        client.assert(response.status === 400, "Se esperaba 400 al omitir puntuacion");
+    });
+%}
+
+### Validación · Puntuación nula
+POST {{base}}/api/v1/resenas
+Authorization: Bearer {{jwtAna}}
+Content-Type: application/json
+
+{"peliculaId":{{peliculaId}},"comentario":"Buen reparto","puntuacion":null}
+
+> {%
+    client.test("Se rechaza una puntuación nula", function () {
+        client.assert(response.status === 400, "Se esperaba 400 con puntuación nula");
+    });
+%}
+
+### Validación · Puntuación inferior a 1
+POST {{base}}/api/v1/resenas
+Authorization: Bearer {{jwtAna}}
+Content-Type: application/json
+
+{"peliculaId":{{peliculaId}},"comentario":"Buen reparto","puntuacion":0}
+
+> {%
+    client.test("Se rechaza una puntuación de 0", function () {
+        client.assert(response.status === 400, "Se esperaba 400 con puntuación 0");
+    });
+%}
+
+### Validación · Puntuación superior a 5
+POST {{base}}/api/v1/resenas
+Authorization: Bearer {{jwtAna}}
+Content-Type: application/json
+
+{"peliculaId":{{peliculaId}},"comentario":"Buen reparto","puntuacion":6}
+
+> {%
+    client.test("Se rechaza una puntuación de 6", function () {
+        client.assert(response.status === 400, "Se esperaba 400 con puntuación 6");
+    });
+%}
+
+### Alta · Cuerpo válido para una película inexistente
+POST {{base}}/api/v1/resenas
+Authorization: Bearer {{jwtAna}}
+Content-Type: application/json
+
+{"peliculaId":{{idInexistente}},"comentario":"Buen reparto","puntuacion":4}
+
+> {%
+    client.test("Publicar para una película inexistente devuelve 404", function () {
+        client.assert(response.status === 404, "Se esperaba 404 Not Found");
+    });
+%}
+
+### Comprobación final · Las peticiones rechazadas dejan intactas las reseñas de la película
+GET {{base}}/api/v1/peliculas/{{peliculaId}}/resenas
+
+> {%
+    client.test("Se conservan los mismos identificadores, comentarios y puntuaciones", function () {
+        client.assert(response.status === 200, "Se esperaba 200");
+        client.assert(Array.isArray(response.body), "Se esperaba una lista JSON");
+
+        const antes = client.global.get("resenasAntesDeRechazos");
+        client.assert(typeof antes === "string", "Ejecuta primero la consulta de las dos reseñas");
+
+        const ahora = response.body.map(r => [String(r.id), r.comentario, r.puntuacion])
+            .sort((a, b) => a[0].localeCompare(b[0]));
+        client.assert(JSON.stringify(ahora) === antes,
+            "Las reseñas han cambiado después de una petición rechazada");
+    });
+%}
+
+
+# ============================================================
+# EJERCICIO 3 · Ficha técnica de El faro
+# Ejecuta esta petición tras reiniciar la aplicación con dev.
+# ============================================================
+
+### El faro · fichaTecnica es un objeto con idiomaOriginal y color
+GET {{base}}/api/v1/peliculas?titulo=El%20faro
+
+> {%
+    client.test("El faro expone su ficha técnica con los tipos correctos", function () {
+        client.assert(response.status === 200, "Se esperaba 200");
+        const pelicula = response.body.content.find(p => p.titulo === "El faro");
+        client.assert(pelicula, "El catálogo no ha devuelto El faro");
+
+        const ficha = pelicula.fichaTecnica;
+        client.assert(ficha !== null && typeof ficha === "object" && !Array.isArray(ficha),
+            "fichaTecnica debe ser un objeto JSON");
+        client.assert(ficha.idiomaOriginal === "es", 'Se esperaba idiomaOriginal igual a "es"');
+        client.assert(ficha.color === false, "Se esperaba el booleano false en color");
+    });
+%}
